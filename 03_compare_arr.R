@@ -6,9 +6,9 @@ i_input <- as.numeric(args[1])
 setwd("~/ATTglasso/")
 library(foreach)
 library(doMC)
-registerDoMC(40)
+registerDoMC(25)
 
-options(cores = 40)
+options(cores = 25)
 
 # Load data
 load("out/DGP.RData")
@@ -35,6 +35,9 @@ for (i in i_input) {
     source("library_test.R")
     
     library(huge)
+    if (getNamespaceVersion("huge") != "1.3.5") {
+      stop("This simulation requires huge version 1.3.5.")
+      }
     library(glasso)
     library(CVglasso)
     library(large)
@@ -49,16 +52,28 @@ for (i in i_input) {
     if (p==100) {
       att_thr=0.005
     } else if (p==300) {
-      att_thr=0.05
+      att_thr=0.005
     }
     startT <- Sys.time()
-    out.att.glasso <- fit_large(X=X, alpha=0.02, thr=att_thr, maxit=20, penalize_diag=pen, verbose=TRUE)
+    out.att.glasso <- fit_large(X=X, alpha=0.02, thr=att_thr, maxit=100, penalize_diag=pen, verbose=TRUE, auto_freeze=TRUE)
     endT <- Sys.time()-startT
     Theta.hat.att.glasso <- out.att.glasso$Theta
 
     temp.att.glasso_a2 <- get_perf_row(Theta.hat=Theta.hat.att.glasso, 
                                        Theta=Theta, 
-                                       method="large", 
+                                       method="large02", 
+                                       r=r, 
+                                       converged=out.att.glasso$converged, 
+                                       endT=endT) 
+
+    startT <- Sys.time()
+    out.att.glasso <- fit_large(X=X, alpha=0.05, thr=att_thr, maxit=100, penalize_diag=pen, verbose=TRUE, auto_freeze=TRUE)
+    endT <- Sys.time()-startT
+    Theta.hat.att.glasso <- out.att.glasso$Theta
+
+    temp.att.glasso_a5 <- get_perf_row(Theta.hat=Theta.hat.att.glasso, 
+                                       Theta=Theta, 
+                                       method="large05", 
                                        r=r, 
                                        converged=out.att.glasso$converged, 
                                        endT=endT) 
@@ -171,35 +186,35 @@ for (i in i_input) {
                                     converged=TRUE, 
                                     endT=endT) 
     
-    # # Run CLIME
-    # startT <- Sys.time()
-    # re.clime <- clime(X, standardize=FALSE)
-    # re.cv <- cv.clime(re.clime)
-    # re.clime.opt <- clime(X, re.cv$lambdaopt)
-    # endT <- Sys.time()-startT
-    # Theta.hat.clime <- re.clime.opt$Omegalist[[1]]
-    # temp.clime<- get_perf_row(Theta.hat=Theta.hat.clime, 
-    #                                 Theta=Theta, 
-    #                                 method="clime", 
-    #                                 r=r, 
-    #                                 converged=TRUE, 
-    #                                 endT=endT) 
+    # # # Run CLIME
+    # # startT <- Sys.time()
+    # # re.clime <- clime(X, standardize=FALSE)
+    # # re.cv <- cv.clime(re.clime)
+    # # re.clime.opt <- clime(X, re.cv$lambdaopt)
+    # # endT <- Sys.time()-startT
+    # # Theta.hat.clime <- re.clime.opt$Omegalist[[1]]
+    # # temp.clime<- get_perf_row(Theta.hat=Theta.hat.clime, 
+    # #                                 Theta=Theta, 
+    # #                                 method="clime", 
+    # #                                 r=r, 
+    # #                                 converged=TRUE, 
+    # #                                 endT=endT) 
     
     # Output
     temp <- rbind(temp.att.glasso_a2, 
-                  # temp.att.glasso_a5, 
+                  temp.att.glasso_a5,
                   temp.huge.ebic, 
                   temp.huge.ric, 
                   temp.huge.stars,
                   temp.cv.loglik,
                   temp.huge.tiger,
                   temp.pcglasso
-                  # ,temp.clime
+                  # # # # ,temp.clime
                   )
     
     temp
   }
   
-  save(compare.arr, file=paste0("out/", data.name, "_compare.arr.RData"))
+  save(compare.arr, file=paste0("out/updated_", data.name, "_compare.arr.RData"))
   
 }
